@@ -25335,32 +25335,70 @@ document.addEventListener('keydown',e=>{ if(e.key==='Escape'&&document.getElemen
 /* ===== CC-001.44 · Color oficial = tablero de maduración =====
    Regla: la columna «0» de la tabla de proceso es VERDE (verde = «0» + «1» + «0,0–1,0»).
    Si la carga de la nube trae una columna extra de verde (p. ej. Verde0_kg / Cero_kg / 0), se suma a verde.
-   Mientras logística corrige la carga, los días de abajo toman el pintón oficial del tablero de maduración:
-   se agregan como verde los kilos que faltaban (el «0» no contado). Si el dashboard ya coincide, no se ajusta. */
-const MADURACION_OFICIAL={ /* CC-001.49: kg verdes de la columna 0 que faltan en la carga, según la base oficial BD Proceso (pintón con 2 decimales). Cada ajuste se apaga solo si la carga ya coincide. */
-  '2026-11-19':{p:56.44,verde0:2086},
-  '2026-11-20':{p:62.05,verde0:525},
-  '2026-11-22':{p:40.83,verde0:3683}
+   CC-001.55: los días de MADURACION_OFICIAL toman los kg oficiales de BD Proceso (verde, pintón y alto).
+   Días nuevos sin cruce y desde el 19/11 quedan marcados «pendiente de cruce» (la carga del tablero FA no suma la columna «0»). */
+const MADURACION_OFICIAL={ /* CC-001.55: kg oficiales verde/pintón/alto por día de la Inducción de proceso, tomados de BD Proceso
+   (hoja «Cruce color (Claude)», verde = «0» + «1» + «0,0–1,0» con coma o punto; sin AD). Si el día está aquí, manda el dato oficial. */
+  '2026-10-21':{v:13777,p:56481,a:17650},
+  '2026-10-22':{v:18436,p:42668,a:20210},
+  '2026-10-23':{v:13431,p:48493,a:24842},
+  '2026-10-25':{v:13561,p:33935,a:40475},
+  '2026-10-26':{v:34696,p:36133,a:10965},
+  '2026-10-27':{v:32934,p:43923,a:8150},
+  '2026-10-28':{v:20061,p:55419,a:12545},
+  '2026-10-29':{v:11474,p:42959,a:17329},
+  '2026-10-30':{v:13236,p:28875,a:17129},
+  '2026-11-01':{v:38450,p:45831,a:12742},
+  '2026-11-02':{v:35995,p:37971,a:6552},
+  '2026-11-03':{v:37081,p:39678,a:7726},
+  '2026-11-04':{v:18320,p:25881,a:5949},
+  '2026-11-05':{v:23170,p:22219,a:7080},
+  '2026-11-06':{v:15790,p:42762,a:14518},
+  '2026-11-08':{v:44079,p:36500,a:15692},
+  '2026-11-09':{v:29595,p:39293,a:8163},
+  '2026-11-10':{v:24033,p:33167,a:11262},
+  '2026-11-11':{v:26148,p:30171,a:12902},
+  '2026-11-12':{v:12067,p:44230,a:13168},
+  '2026-11-13':{v:11578,p:49447,a:8803},
+  '2026-11-15':{v:15246,p:48558,a:2243},
+  '2026-11-16':{v:0,p:49958,a:3390},
+  '2026-11-17':{v:9595,p:48162,a:3953},
+  '2026-11-18':{v:25785,p:43308,a:7197},
+  '2026-11-19':{v:24517,p:42159,a:8027},
+  '2026-11-20':{v:25864,p:52700,a:6368},
+  '2026-11-22':{v:42178,p:32539,a:4977},
+  '2026-11-23':{v:40558,p:28700,a:1621},
+  '2026-11-24':{v:19350,p:45597,a:8095},
+  '2026-11-25':{v:11171,p:52487,a:6888},
+  '2026-11-26':{v:14661,p:55502,a:10430},
+  '2026-11-27':{v:7579,p:50600,a:17139},
+  '2026-11-29':{v:22554,p:27287,a:6400},
+  '2026-11-30':{v:29074,p:30674,a:2498},
+  '2026-12-01':{v:40094,p:38133,a:1825}
 };
+const COLOR_0_DESDE='2026-11-19'; /* CC-001.55: desde esta fecha la carga de la nube llega sin la columna «0» (verde) */
+window.COLOR_PENDIENTE=[];
 window.COLOR_FUENTE={};
-function colorOficial(raw){
+function colorOficial(raw){ /* CC-001.55 */
   if(typeof raw!=='string'||!raw.trim()) return raw;
   const L=raw.trim().split(/\r?\n/); const H=L[0].split(';').map(s=>s.trim());
   const nrm=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase();
   const extraV=H.map((h,i)=>i>3&&(/VERDE|CERO/.test(nrm(h))||h==='0'||/^0[_ ]?KG$/.test(nrm(h)))?i:-1).filter(i=>i>=0);
-  const out=['Fecha;Verde_kg;Pintona_kg;Alto_kg'];
+  const out=['Fecha;Verde_kg;Pintona_kg;Alto_kg']; const fmt=n=>Math.round(n).toLocaleString('es-CO'); window.COLOR_PENDIENTE=[];
   for(let k=1;k<L.length;k++){
     const a=L[k].split(';'); if(!a[0]) continue;
-    let v=+a[1]||0; const p=+a[2]||0, al=+a[3]||0; extraV.forEach(i=>{v+=+a[i]||0});
+    let v=+a[1]||0, p=+a[2]||0, al=+a[3]||0; const v0=extraV.length?extraV.reduce((s,i)=>s+(+String(a[i]||0).replace(',','.')||0),0):(a.length>4?(+String(a[4]).replace(',','.')||0):0); v+=v0; /* CC-001.56: 5.º dato = kg columna «0» (verde) enviado aparte por logística */
     const [d,m,y]=a[0].trim().split('/'); const iso=y+'-'+String(m).padStart(2,'0')+'-'+String(d).padStart(2,'0');
-    const of=MADURACION_OFICIAL[iso]; const t=v+p+al;
-    if(extraV.length) window.COLOR_FUENTE[iso]='Proceso (verde incluye columna 0)';
-    let pf=p, af=al;
-    if(of&&t>0&&Math.abs(p/t*100-of.p)>0.05){
-      if(of.verde0!=null&&Math.abs(p/(t+of.verde0)*100-of.p)<=0.05){ v+=of.verde0; window.COLOR_FUENTE[iso]='Tablero de maduración (pintón '+String(of.p).replace('.',',')+'% · +'+of.verde0.toLocaleString('es-CO')+' kg verde de la columna 0)'; }
-      else if(p/t*100>of.p){ const add=Math.round(p/(of.p/100)-t); v+=add; window.COLOR_FUENTE[iso]='Tablero de maduración (pintón '+String(of.p).replace('.',',')+'% · +'+add.toLocaleString('es-CO')+' kg verde de la columna 0)'; }
-    } else if(of){ window.COLOR_FUENTE[iso]=window.COLOR_FUENTE[iso]||'Proceso = tablero de maduración'; }
-    out.push(a[0].trim()+';'+v+';'+pf+';'+af);
+    const of=MADURACION_OFICIAL[iso];
+    if(of){
+      const dv=of.v-v, dp=of.p-p, da=of.a-al, t=of.v+of.p+of.a;
+      const pp=(t?of.p/t*100:0).toFixed(2).replace('.',',');
+      let nota=''; if(Math.abs(dv)>=1||Math.abs(dp)>=1||Math.abs(da)>=1){ const ps=[]; if(Math.abs(dv)>=1) ps.push((dv>0?'+':'')+fmt(dv)+' kg verde'+(dv>0?' (columna 0)':'')); if(Math.abs(dp)>=1) ps.push((dp>0?'+':'')+fmt(dp)+' kg pintón'); if(Math.abs(da)>=1) ps.push((da>0?'+':'')+fmt(da)+' kg alto'); nota=' · ajuste a la carga: '+ps.join(', '); }
+      window.COLOR_FUENTE[iso]='Tablero de maduración (pintón '+pp+'%)'+nota;
+      v=of.v; p=of.p; al=of.a;
+    } else if(extraV.length||a.length>4){ window.COLOR_FUENTE[iso]='Proceso (verde incluye columna 0: '+fmt(v0)+' kg)'; }
+    else if(iso>=COLOR_0_DESDE){ window.COLOR_FUENTE[iso]='Carga de la nube · pendiente de cruce con el tablero de maduración (puede faltar el verde de la columna 0)'; window.COLOR_PENDIENTE.push(iso); }
+    out.push(a[0].trim()+';'+v+';'+p+';'+al);
   }
   return out.join('\n');
 }
@@ -25555,7 +25593,7 @@ function graf1(dias,z){
       scales:{y:{min:0,suggestedMax:28000,ticks:{callback:v=>nf(v/1000,0)+' t'},title:{display:true,text:'kg por cuadrilla-día'}},y2:{position:'right',min:0,grid:{display:false},ticks:{callback:v=>'$'+nf(v,0)},title:{display:true,text:'COP/kg'}},x:{grid:{display:false},ticks:{maxRotation:0,autoSkip:true}}}}});
 }
 function graf4(dias){
-  const ds=dias.filter(f=>COL[f]); document.getElementById('inc-s4').textContent=ds.length?`% de kg por color en la Inducción de proceso · ${ds.length} días con dato · línea = objetivo ${INC.PINTON_OBJ}% pintón`:'Sin dato de color de Inducción en este mes (se registra desde el 21/09/2026)';
+  const ds=dias.filter(f=>COL[f]); document.getElementById('inc-s4').textContent=ds.length?`% de kg por color en la Inducción de proceso · ${ds.length} días con dato · línea = objetivo ${INC.PINTON_OBJ}% pintón`:'Sin dato de color de Inducción en este mes (se registra desde el 21/09/2026)'; { const pend=(window.COLOR_PENDIENTE||[]).filter(f=>dias.includes(f)); if(pend.length){ document.getElementById('inc-s4').innerHTML+=` · <b style="color:#C0392B">⚠ Pendiente de cruce con el tablero de maduración: ${pend.map(fC).join(', ')}</b>`; } } /* CC-001.55 */
   mk('inc-ch4',{type:'bar',data:{labels:dias.map(fC),datasets:[
     {label:'Verde',data:dias.map(f=>COL[f]?+COL[f].pv.toFixed(1):null),backgroundColor:'#2E7D32',stack:'c'},
     {label:'Pintón',data:dias.map(f=>COL[f]?+COL[f].pp.toFixed(1):null),backgroundColor:'#E0A800',stack:'c'},
